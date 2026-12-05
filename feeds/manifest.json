@@ -1,0 +1,25 @@
+{
+ "format": "hiddenlogic-nexus-feeds",
+ "feeds": {
+  "kev": {
+   "file": "kev.json",
+   "bytes": 457802,
+   "sha256": "7344eb5c718bdfdbe485174a330483da3ddd125c435c365d0d5d69815033522a",
+   "date": "2026-12-04",
+   "n": 1814,
+   "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "checked": "2026-12-05T14:53Z"
+  },
+  "epss": {
+   "file": "epss.json",
+   "bytes": 1890907,
+   "sha256": "3982ef10b7bcf4def91975a5c175c25f1b5a86091f88d79db09dba2b3b7702ba",
+   "date": "2026-12-05",
+   "n": 151104,
+   "total": 419565,
+   "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
+   "checked": "2026-12-05T14:53Z"
+  }
+ },
+ "built": "2026-12-05T14:53Z"
+}

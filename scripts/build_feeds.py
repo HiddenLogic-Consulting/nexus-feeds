@@ -7,6 +7,9 @@ for the tool's Live switch. Standard library only. A feed that fails its checks 
   feeds/exploits.json  CVEs with public exploit code: Metasploit exploit/auxiliary modules (BSD-3) and Nuclei templates (MIT),
                        packed by year as "num:flags" (1 Metasploit exploit, 2 Metasploit auxiliary, 4 Nuclei template)
   feeds/kmap.json      MITRE CTID KEV-to-ATT&CK mappings (Apache 2.0), newest release, remapped to the current ATT&CK release
+  feeds/sigma.json     SigmaHQ rules per ATT&CK technique (counts, the 25 most severe, and what log each rule needs), remapped to the
+                       current ATT&CK release. Rules themselves aren't copied: titles and paths only, linked to SigmaHQ (DRL 1.1)
+  feeds/attack-ids.json  the current ATT&CK technique IDs and revoked-to-replacement map, cached so it is rebuilt only when ATT&CK changes
   feeds/manifest.json  what each feed holds, when it was built, and a SHA-256 of each file
 """
 import csv, gzip, hashlib, io, json, os, sys, time, urllib.request
@@ -142,12 +145,106 @@ def kmap(prev):
     m = write('kmap.json', {'format': 'hiddenlogic-kmap', 'kev': kv[4:], 'attack': att[7:], 'remappedTo': ver, 'm': out})
     m.update({'date': datetime.now(timezone.utc).strftime('%Y-%m-%d'), 'kev': kv[4:], 'attack': att[7:], 'remappedTo': ver, 'n': len(out.get('enterprise', {})), 'source': 'MITRE CTID Mappings Explorer (Apache-2.0)'}); return m
 
+# ---- SigmaHQ. A small reader for the fields we need (title, status, level, tags, logsource), so the job stays standard-library only.
+SIGMA_ZIP = 'https://codeload.github.com/SigmaHQ/sigma/zip/refs/heads/master'
+SIGMA_DIRS = ('rules/', 'rules-emerging-threats/', 'rules-threat-hunting/')
+SIGMA_TECH = re.compile(r'^attack\.(t\d{4}(?:\.\d{3})?)$')
+def _yval(v):
+    v = v.split(' #', 1)[0].strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'': v = v[1:-1]
+    return v.strip()
+def sigma_meta(text):
+    """title, status, level, tags and logsource from a Sigma rule; None if it isn't one"""
+    out, block, tags, ls = {}, None, [], {}
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith('#'): continue
+        if line[0] not in ' \t-':
+            k, _, v = line.partition(':'); k = k.strip(); block = k
+            if k in ('title', 'status', 'level'): out[k] = _yval(v)
+            elif k == 'tags' and v.strip().startswith('['): tags += [_yval(x) for x in v.strip()[1:-1].split(',')]
+            continue
+        st = line.strip()
+        if block == 'tags' and st.startswith('- '): tags.append(_yval(st[2:]))
+        elif block == 'logsource' and ':' in st and not st.startswith('- ') and len(line) - len(line.lstrip()) <= 4:
+            k, _, v = st.partition(':'); k = k.strip()
+            if k in ('product', 'category', 'service'): ls[k] = _yval(v).lower()
+    if not out.get('title') or not ls: return None
+    out['tags'] = tags; out['ls'] = '|'.join(ls.get(k, '') for k in ('product', 'category', 'service')); return out
+def sigma_index(files, fix):
+    """files: iterable of (path inside the repository, text). fix(T-id) -> current ID or None. Returns the feed body."""
+    LV = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3, 'informational': 4}
+    per, par, lsi, n = {}, {}, {}, 0
+    for path, text in files:
+        m = sigma_meta(text)
+        if not m or m.get('status', '').lower() in ('deprecated', 'unsupported'): continue
+        ts = set()
+        for tg in m['tags']:
+            mm = SIGMA_TECH.match(str(tg).lower())
+            if mm:
+                t = fix(mm.group(1).upper())
+                if t: ts.add(t)
+        if not ts: continue
+        n += 1; li = lsi.setdefault(m['ls'], len(lsi)); lv = m.get('level', '').lower()
+        for t in ts:
+            e = per.setdefault(t, [[], {}]); e[0].append([m['title'][:140], path, lv if lv in LV else '', li]); e[1][li] = e[1].get(li, 0) + 1
+        for t in {x.split('.')[0] for x in ts}:          # each rule once per top-level technique, however many sub-techniques it tags
+            e = par.setdefault(t, [0, {}]); e[0] += 1; e[1][li] = e[1].get(li, 0) + 1
+    t_out = {}
+    for t, (rules, cnt) in per.items():
+        rules.sort(key=lambda r: (LV.get(r[2], 5), r[0]))
+        t_out[t] = [len(rules), rules[:25], {str(k): v for k, v in cnt.items()}]
+    p_out = {t: [c, {str(k): v for k, v in cnt.items()}] for t, (c, cnt) in par.items()}
+    return {'n': n, 'ls': [k for k, _ in sorted(lsi.items(), key=lambda x: x[1])], 't': t_out, 'p': p_out}
+
+def attack_ids():
+    """current enterprise technique IDs and the revoked-by map, from the cached file or rebuilt when ATT&CK has a new release"""
+    vkey = lambda n: tuple(int(x) for x in re.findall(r'\d+', n))
+    names = [d['name'] for d in gh_json(STIX_API + 'enterprise-attack') if d['type'] == 'file']
+    ver = '.'.join(map(str, max(vkey(n) for n in names if re.fullmatch(r'enterprise-attack-\d+\.\d+\.json', n))))
+    p = os.path.join(OUT, 'attack-ids.json')
+    if os.path.exists(p):
+        c = json.load(open(p))
+        if c.get('ver') == ver: return c
+    objs = json.loads(get(GH + 'mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-%s.json' % ver))['objects']
+    by = {o['id']: o for o in objs}
+    ext = lambda o: next((r['external_id'] for r in o.get('external_references', []) if r.get('source_name') == 'mitre-attack'), None)
+    cur = sorted({ext(o) for o in objs if o.get('type') == 'attack-pattern' and not o.get('revoked') and not o.get('x_mitre_deprecated') and ext(o)})
+    remap = {}
+    for r in objs:
+        if r.get('type') == 'relationship' and r.get('relationship_type') == 'revoked-by':
+            a, b = by.get(r['source_ref']), by.get(r['target_ref'])
+            if a and b and a.get('type') == 'attack-pattern' and ext(a) and ext(b): remap[ext(a)] = ext(b)
+    c = {'ver': ver, 'cur': cur, 'remap': remap}
+    with open(p, 'w') as f: json.dump(c, f, separators=(',', ':'))
+    return c
+def fixer(c):
+    cur, remap = set(c['cur']), c['remap']
+    def fix(t):
+        for _ in range(5):
+            if t in cur or t not in remap: break
+            t = remap[t]
+        return t if t in cur else None
+    return fix
+def sigma():
+    import zipfile
+    ids = attack_ids(); fix = fixer(ids)
+    z = zipfile.ZipFile(io.BytesIO(get(SIGMA_ZIP)))
+    def files():
+        for nm in z.namelist():
+            rel = nm.split('/', 1)[1] if '/' in nm else nm
+            if rel.startswith(SIGMA_DIRS) and rel.endswith('.yml'): yield rel, z.read(nm).decode('utf-8', 'replace')
+    body = sigma_index(files(), fix)
+    if body['n'] < 2000 or len(body['t']) < 250: raise ValueError('SigmaHQ index looks too small: %d rules, %d techniques' % (body['n'], len(body['t'])))
+    date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    m = write('sigma.json', dict({'format': 'hiddenlogic-sigma', 'date': date, 'attack': ids['ver']}, **body))
+    m.update({'date': date, 'n': body['n'], 'attack': ids['ver'], 'source': 'SigmaHQ (Detection Rule License 1.1): titles and paths only'}); return m
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     mpath = os.path.join(OUT, 'manifest.json')
     man = json.load(open(mpath)) if os.path.exists(mpath) else {'format': 'hiddenlogic-nexus-feeds', 'feeds': {}}
     errors = []
-    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))))
+    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))), ('sigma', sigma))
     for name, fn in jobs:
         try:
             r = fn(); now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%MZ')

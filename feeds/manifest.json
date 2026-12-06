@@ -8,17 +8,17 @@
    "date": "2026-12-04",
    "n": 1814,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-06T12:18Z"
+   "checked": "2026-12-06T20:40Z"
   },
   "epss": {
    "file": "epss.json",
-   "bytes": 1890907,
-   "sha256": "3982ef10b7bcf4def91975a5c175c25f1b5a86091f88d79db09dba2b3b7702ba",
-   "date": "2026-12-05",
-   "n": 151104,
-   "total": 419565,
+   "bytes": 1891509,
+   "sha256": "b2e1bcdcfb3c32fa91b65d2c196b5c086efdf754accf15ad68dc24ca3400a362",
+   "date": "2026-12-06",
+   "n": 151150,
+   "total": 419895,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-06T12:18Z"
+   "checked": "2026-12-06T20:40Z"
   },
   "exploits": {
    "file": "exploits.json",
@@ -27,7 +27,7 @@
    "date": "2026-12-06",
    "n": 7531,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-06T12:18Z"
+   "checked": "2026-12-06T20:40Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,22 +39,22 @@
    "remappedTo": "20.1",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-06T12:18Z"
+   "checked": "2026-12-06T20:40Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 456874,
-   "sha256": "c4d87b498c43bbac6bd9fd6da4b8e1811b20aa26d3a0497a535a11a179a8b1e7",
+   "sha256": "70a672dcac266cc016cff962e97d40b0b41ae57d29af162030536054c89435fa",
    "date": "2026-12-06",
    "n": 3312,
    "attack": "20.1",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-06T12:18Z"
+   "checked": "2026-12-06T20:40Z"
   },
   "advisories": {
    "file": "advisories.json",
-   "bytes": 84774,
-   "sha256": "c7e2c5539090e51ad3326353a9d0a6bf485b391dda565c809840f44202ed5b30",
+   "bytes": 84921,
+   "sha256": "3730ad13bf3815581df2e12742fff20d1d45dc142b8547284f6c1be4a5b0abc4",
    "date": "2026-12-06",
    "n": 177,
    "withTech": 119,
@@ -65,8 +65,8 @@
     "news-events: no advisory links on page 0 (165149 bytes)"
    ],
    "source": "CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
-   "checked": "2026-12-06T12:23Z"
+   "checked": "2026-12-06T20:40Z"
   }
  },
- "built": "2026-12-06T12:23Z"
+ "built": "2026-12-06T20:40Z"
 }

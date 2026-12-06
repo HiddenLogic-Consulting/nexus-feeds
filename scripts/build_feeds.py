@@ -254,6 +254,7 @@ TECH_RE = re.compile(r'(?<![\w.])T(1\d{3})(?:\.(\d{3}))?(?!\w|\.\d)')
 CVE_ANY = re.compile(r'\bCVE-(\d{4})-(\d{4,7})\b')
 MONTHS = {m: i + 1 for i, m in enumerate(('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'))}
 ADV_PAGES, ADV_DAILY, ADV_NEW, ADV_RECHECK = 60, 3, 150, 120
+ADV_MV = 2   # matcher version: an advisory read with an older matcher is read again
 
 def page_text(html):
     """the advisory's main content as plain text: scripts, styles, menus and footers dropped"""
@@ -313,7 +314,7 @@ def advisory(aid, fix, match):
     cves = sorted({'CVE-%s-%s' % m for m in CVE_ANY.findall(text)})
     grp = match(text)
     return {'id': aid.upper(), 'title': title, 'date': named_date(text, 'Release Date') or adv_date(aid), 'revised': named_date(text, 'Last Revised'),
-            'url': url, 'tech': sorted(tech), 'groups': sorted(grp), 'named': [grp[g] for g in sorted(grp)], 'cves': cves[:200]}
+            'url': url, 'tech': sorted(tech), 'groups': sorted(grp), 'named': [grp[g] for g in sorted(grp)], 'cves': cves[:200], 'mv': ADV_MV}
 
 def advisories():
     ids = attack_ids(); fix = fixer(ids); match = actor_matcher()
@@ -340,7 +341,8 @@ def advisories():
             worked = 1; got += len(found - seen); seen |= found; time.sleep(1)
         print('advisories: %d new IDs from %s' % (got, lst.split('?')[0]), file=sys.stderr)
         if worked: notes.append('%s: %d new IDs' % (lst.split('/')[3], got)); break   # this address lists advisories; the other is a fallback
-    if not full:   # the site map lists every page on cisa.gov, advisories included: the history without the listing pages
+    listed = any(n.endswith('new IDs') and not n.startswith('sitemap') for n in notes)
+    if not full or (not listed and datetime.now(timezone.utc).weekday() == 0):   # the site map lists every page on cisa.gov, advisories included: the history without the listing pages
         try:
             idx = get(CISA + '/sitemap.xml', tries=2).decode('utf-8', 'replace')
             subs = re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', idx) if '<sitemapindex' in idx else []
@@ -357,6 +359,7 @@ def advisories():
     from datetime import date
     recent = lambda a: a.get('date') and (date.fromisoformat(today) - date.fromisoformat(a['date'])).days <= ADV_RECHECK
     todo = [i for i in sorted(seen, reverse=True) if i.upper() not in prev][:ADV_NEW] + [a['id'].lower() for a in prev.values() if recent(a)]
+    todo += [a['id'].lower() for a in prev.values() if a.get('mv') != ADV_MV and a['id'].lower() not in todo][:ADV_NEW]
     fails = 0
     for aid in todo:
         try: prev[aid.upper()] = advisory(aid, fix, match); time.sleep(1.5)

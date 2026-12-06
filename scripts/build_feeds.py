@@ -9,6 +9,9 @@ for the tool's Live switch. Standard library only. A feed that fails its checks 
   feeds/kmap.json      MITRE CTID KEV-to-ATT&CK mappings (Apache 2.0), newest release, remapped to the current ATT&CK release
   feeds/sigma.json     SigmaHQ rules per ATT&CK technique (counts, the 25 most severe, and what log each rule needs), remapped to the
                        current ATT&CK release. Rules themselves aren't copied: titles and paths only, linked to SigmaHQ (DRL 1.1)
+  feeds/advisories.json  CISA joint cybersecurity advisories (AA-numbers): ID, title, dates, link, and the facts named in each:
+                       ATT&CK technique IDs, ATT&CK groups and campaigns (matched by name against scripts/actor-names.json) and CVEs.
+                       No advisory text is copied. Built up over runs: earlier entries are kept, recent ones re-checked for revisions
   feeds/attack-ids.json  the current ATT&CK technique IDs and revoked-to-replacement map, cached so it is rebuilt only when ATT&CK changes
   feeds/manifest.json  what each feed holds, when it was built, and a SHA-256 of each file
 """
@@ -204,7 +207,7 @@ def attack_ids():
     p = os.path.join(OUT, 'attack-ids.json')
     if os.path.exists(p):
         c = json.load(open(p))
-        if c.get('ver') == ver: return c
+        if c.get('ver') == ver and 'adv' in c: return c
     objs = json.loads(get(GH + 'mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-%s.json' % ver))['objects']
     by = {o['id']: o for o in objs}
     ext = lambda o: next((r['external_id'] for r in o.get('external_references', []) if r.get('source_name') == 'mitre-attack'), None)
@@ -214,7 +217,8 @@ def attack_ids():
         if r.get('type') == 'relationship' and r.get('relationship_type') == 'revoked-by':
             a, b = by.get(r['source_ref']), by.get(r['target_ref'])
             if a and b and a.get('type') == 'attack-pattern' and ext(a) and ext(b): remap[ext(a)] = ext(b)
-    c = {'ver': ver, 'cur': cur, 'remap': remap}
+    adv = sorted({m.lower() for o in objs for r in o.get('external_references', []) for m in ADV_SEED.findall(r.get('url') or '')})
+    c = {'ver': ver, 'cur': cur, 'remap': remap, 'adv': adv}
     with open(p, 'w') as f: json.dump(c, f, separators=(',', ':'))
     return c
 def fixer(c):
@@ -239,12 +243,97 @@ def sigma():
     m = write('sigma.json', dict({'format': 'hiddenlogic-sigma', 'date': date, 'attack': ids['ver']}, **body))
     m.update({'date': date, 'n': body['n'], 'attack': ids['ver'], 'source': 'SigmaHQ (Detection Rule License 1.1): titles and paths only'}); return m
 
+CISA = 'https://www.cisa.gov'
+ADV_RSS = CISA + '/cybersecurity-advisories/cybersecurity-advisories.xml'
+ADV_LIST = CISA + '/news-events/cybersecurity-advisories?page=%d'
+ADV_SEED = re.compile(r'cisa\.gov/\S*?\b(aa\d{2}-\d{3}[a-z])\b', re.I)
+ADV_RE = re.compile(r'/news-events/cybersecurity-advisories/(aa\d{2}-\d{3}[a-z])\b', re.I)
+TECH_RE = re.compile(r'(?<![\w.])T(1\d{3})(?:\.(\d{3}))?(?!\w|\.\d)')
+CVE_ANY = re.compile(r'\bCVE-(\d{4})-(\d{4,7})\b')
+MONTHS = {m: i + 1 for i, m in enumerate(('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'))}
+ADV_PAGES, ADV_NEW, ADV_RECHECK = 25, 60, 120
+
+def page_text(html):
+    """the advisory's main content as plain text: scripts, styles, menus and footers dropped"""
+    import html as H
+    m = re.search(r'<main\b.*?</main>', html, re.S | re.I) or re.search(r'<article\b.*?</article>', html, re.S | re.I)
+    h = m.group(0) if m else html
+    h = re.sub(r'<(script|style|nav|footer|header)\b.*?</\1>', ' ', h, flags=re.S | re.I)
+    return re.sub(r'\s+', ' ', H.unescape(re.sub(r'<[^>]+>', ' ', h))).strip()
+
+def adv_date(aid):
+    """AA-numbers carry the year and day of the year: AA23-320A was released on day 320 of 2023"""
+    from datetime import date, timedelta
+    m = re.match(r'aa(\d{2})-(\d{3})', aid, re.I)
+    if not m: return ''
+    y, d = 2000 + int(m.group(1)), int(m.group(2))
+    if not 1 <= d <= 366: return ''
+    return (date(y, 1, 1) + timedelta(days=d - 1)).isoformat()
+
+def named_date(text, label):
+    m = re.search(label + r'\W{0,20}(' + '|'.join(MONTHS) + r') (\d{1,2}), (\d{4})', text)
+    return '%s-%02d-%02d' % (m.group(3), MONTHS[m.group(1)], int(m.group(2))) if m else ''
+
+def actor_matcher():
+    names = json.load(open(os.path.join(os.path.dirname(__file__), 'actor-names.json')))['g']
+    pats = [(gid, n, re.compile(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])')) for gid, v in names.items() for n in v['n']]
+    def match(text):
+        found = {}
+        for gid, n, rx in pats:
+            if n in text and gid not in found and rx.search(text): found[gid] = n
+        return found
+    return match
+
+def advisory(aid, fix, match):
+    url = CISA + '/news-events/cybersecurity-advisories/' + aid.lower()
+    html = get(url).decode('utf-8', 'replace')
+    t = re.search(r'<h1\b[^>]*>(.*?)</h1>', html, re.S | re.I) or re.search(r'<title>(.*?)</title>', html, re.S | re.I)
+    import html as H
+    title = re.sub(r'\s+', ' ', H.unescape(re.sub(r'<[^>]+>', '', t.group(1)))).strip() if t else ''
+    title = re.sub(r'\s*\|\s*CISA\s*$', '', title)[:200]
+    text = page_text(html)
+    tech = set()
+    for a, b in TECH_RE.findall(text):
+        f = fix('T' + a + ('.' + b if b else ''))
+        if f: tech.add(f)
+    cves = sorted({'CVE-%s-%s' % m for m in CVE_ANY.findall(text)})
+    grp = match(text)
+    return {'id': aid.upper(), 'title': title, 'date': named_date(text, 'Release Date') or adv_date(aid), 'revised': named_date(text, 'Last Revised'),
+            'url': url, 'tech': sorted(tech), 'groups': sorted(grp), 'named': [grp[g] for g in sorted(grp)], 'cves': cves[:200]}
+
+def advisories():
+    ids = attack_ids(); fix = fixer(ids); match = actor_matcher()
+    p = os.path.join(OUT, 'advisories.json')
+    prev = {a['id']: a for a in (json.load(open(p)).get('items', []) if os.path.exists(p) else [])}
+    seen = set()
+    try: seen |= {m.lower() for m in ADV_RE.findall(get(ADV_RSS).decode('utf-8', 'replace'))}
+    except Exception as e: print('advisories: RSS not read:', e, file=sys.stderr)
+    seen |= set(ids.get('adv', []))   # advisories ATT&CK itself cites, a seed for the history
+    pages = ADV_PAGES if len(prev) < 40 else 6   # a deep crawl until the history is built, then the newest pages only
+    for k in range(pages):
+        try: seen |= {m.lower() for m in ADV_RE.findall(get(ADV_LIST % k, tries=2).decode('utf-8', 'replace'))}
+        except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); break
+        time.sleep(1)
+    today = datetime.now(timezone.utc).date().isoformat()
+    from datetime import date
+    recent = lambda a: a.get('date') and (date.fromisoformat(today) - date.fromisoformat(a['date'])).days <= ADV_RECHECK
+    todo = [i for i in sorted(seen, reverse=True) if i.upper() not in prev][:ADV_NEW] + [a['id'].lower() for a in prev.values() if recent(a)]
+    fails = 0
+    for aid in todo:
+        try: prev[aid.upper()] = advisory(aid, fix, match); time.sleep(1.5)
+        except Exception as e: fails += 1; print('advisories: %s not read: %s' % (aid, e), file=sys.stderr)
+    items = sorted(prev.values(), key=lambda a: (a.get('date', ''), a['id']), reverse=True)
+    if len(items) < 10: raise ValueError('only %d advisories found' % len(items))
+    if sum(1 for a in items if a['tech']) < 5: raise ValueError('too few advisories with ATT&CK technique IDs')
+    m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'count': len(items), 'items': items})
+    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     mpath = os.path.join(OUT, 'manifest.json')
     man = json.load(open(mpath)) if os.path.exists(mpath) else {'format': 'hiddenlogic-nexus-feeds', 'feeds': {}}
     errors = []
-    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))), ('sigma', sigma))
+    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))), ('sigma', sigma), ('advisories', advisories))
     for name, fn in jobs:
         try:
             r = fn(); now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%MZ')

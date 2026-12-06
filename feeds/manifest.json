@@ -8,7 +8,7 @@
    "date": "2026-12-04",
    "n": 1814,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-06T09:26Z"
+   "checked": "2026-12-06T12:18Z"
   },
   "epss": {
    "file": "epss.json",
@@ -18,7 +18,7 @@
    "n": 151104,
    "total": 419565,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-06T09:26Z"
+   "checked": "2026-12-06T12:18Z"
   },
   "exploits": {
    "file": "exploits.json",
@@ -27,7 +27,7 @@
    "date": "2026-12-06",
    "n": 7531,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-06T09:26Z"
+   "checked": "2026-12-06T12:18Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,22 +39,22 @@
    "remappedTo": "20.1",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-06T09:26Z"
+   "checked": "2026-12-06T12:18Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 456874,
-   "sha256": "94633a0f50f0b754e31072db33b1e6bf830efa6cb4dc77126eb1c8d9740ba7eb",
+   "sha256": "c4d87b498c43bbac6bd9fd6da4b8e1811b20aa26d3a0497a535a11a179a8b1e7",
    "date": "2026-12-06",
    "n": 3312,
    "attack": "20.1",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-06T09:26Z"
+   "checked": "2026-12-06T12:18Z"
   },
   "advisories": {
    "file": "advisories.json",
-   "bytes": 83747,
-   "sha256": "e165af06c1b17577552508f2a2588234a4c25427cf00726f7cce6c73c574eba2",
+   "bytes": 84774,
+   "sha256": "c7e2c5539090e51ad3326353a9d0a6bf485b391dda565c809840f44202ed5b30",
    "date": "2026-12-06",
    "n": 177,
    "withTech": 119,
@@ -62,12 +62,11 @@
    "queued": 0,
    "sources": [
     "uscert: no advisory links on page 0 (165138 bytes)",
-    "news-events: no advisory links on page 0 (165149 bytes)",
-    "sitemap: 137 new IDs from 2 parts"
+    "news-events: no advisory links on page 0 (165149 bytes)"
    ],
    "source": "CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
-   "checked": "2026-12-06T09:30Z"
+   "checked": "2026-12-06T12:23Z"
   }
  },
- "built": "2026-12-06T09:30Z"
+ "built": "2026-12-06T12:23Z"
 }

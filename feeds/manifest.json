@@ -8,7 +8,7 @@
    "date": "2026-12-04",
    "n": 1814,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-06T07:46Z"
+   "checked": "2026-12-06T09:09Z"
   },
   "epss": {
    "file": "epss.json",
@@ -18,7 +18,7 @@
    "n": 151104,
    "total": 419565,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-06T07:46Z"
+   "checked": "2026-12-06T09:09Z"
   },
   "exploits": {
    "file": "exploits.json",
@@ -27,7 +27,7 @@
    "date": "2026-12-06",
    "n": 7531,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-06T07:46Z"
+   "checked": "2026-12-06T09:09Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,18 +39,29 @@
    "remappedTo": "20.1",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-06T07:46Z"
+   "checked": "2026-12-06T09:09Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 456874,
-   "sha256": "357fe19923214082977ccddeba96474b7b0f5068e3f1cf84dfc598a5a3853d5f",
+   "sha256": "cbe84222739bdf9b48b8cdcbaca03e0a15eaee06c4931388c7b64b4246e1bebb",
    "date": "2026-12-06",
    "n": 3312,
    "attack": "20.1",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-06T07:46Z"
+   "checked": "2026-12-06T09:09Z"
+  },
+  "advisories": {
+   "file": "advisories.json",
+   "bytes": 23688,
+   "sha256": "be4e114494ff32bfe79cf7d30dc6c1e048547476a1876a478c6f895340e1ab66",
+   "date": "2026-12-06",
+   "n": 41,
+   "withTech": 37,
+   "unread": 0,
+   "source": "CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
+   "checked": "2026-12-06T09:11Z"
   }
  },
- "built": "2026-12-06T07:46Z"
+ "built": "2026-12-06T09:11Z"
 }

@@ -326,18 +326,33 @@ def advisories():
     old = json.load(open(p)) if os.path.exists(p) else {}
     full = bool(old.get('history'))   # set once a crawl has reached the end of the list
     seen |= {i.lower() for i in old.get('queue', []) if re.fullmatch(r'aa\d{2}-\d{3}[a-z]', i, re.I)}   # found before, not yet read
+    notes = []   # what each source gave, kept in the manifest so a failed listing can be seen without the run log
     for lst in ADV_LISTS:
         got = worked = 0
         for k in range(ADV_DAILY if full else ADV_PAGES):
             try: page = get(lst % k, tries=2).decode('utf-8', 'replace')
-            except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); break
+            except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); notes.append('%s page %d: %s' % (lst.split('/')[3], k, str(e)[:80])); break
             found = {m.lower() for m in ADV_RE.findall(page)}
+            if not found and not k: notes.append('%s: no advisory links on page 0 (%d bytes%s)' % (lst.split('/')[3], len(page), ', ICS items' if 'ICSA-' in page else ''))
             if not found:
                 if k and 'ICSA-' not in page: full = True   # past the last page (an unfiltered page has ICS advisories instead)
                 break
             worked = 1; got += len(found - seen); seen |= found; time.sleep(1)
         print('advisories: %d new IDs from %s' % (got, lst.split('?')[0]), file=sys.stderr)
-        if worked: break   # this address lists advisories; the other is a fallback
+        if worked: notes.append('%s: %d new IDs' % (lst.split('/')[3], got)); break   # this address lists advisories; the other is a fallback
+    if not full:   # the site map lists every page on cisa.gov, advisories included: the history without the listing pages
+        try:
+            idx = get(CISA + '/sitemap.xml', tries=2).decode('utf-8', 'replace')
+            subs = re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', idx) if '<sitemapindex' in idx else []
+            n0 = len(seen); seen |= {m.lower() for m in ADV_RE.findall(idx)}
+            for u in subs[:40]:
+                if not u.startswith(CISA): continue
+                try: seen |= {m.lower() for m in ADV_RE.findall(get(u, tries=2).decode('utf-8', 'replace'))}
+                except Exception as e: notes.append('sitemap part: %s' % str(e)[:60])
+                time.sleep(1)
+            notes.append('sitemap: %d new IDs from %d parts' % (len(seen) - n0, len(subs)))
+            if len(seen) - n0 >= 50: full = True
+        except Exception as e: notes.append('sitemap: %s' % str(e)[:80])
     today = datetime.now(timezone.utc).date().isoformat()
     from datetime import date
     recent = lambda a: a.get('date') and (date.fromisoformat(today) - date.fromisoformat(a['date'])).days <= ADV_RECHECK
@@ -351,7 +366,7 @@ def advisories():
     if len(items) < 10: raise ValueError('only %d advisories found' % len(items))
     if sum(1 for a in items if a['tech']) < 5: raise ValueError('too few advisories with ATT&CK technique IDs')
     m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'history': full, 'queue': queue, 'count': len(items), 'items': items})
-    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'queued': left, 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
+    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'queued': left, 'sources': notes[:8], 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
 
 def main():
     os.makedirs(OUT, exist_ok=True)

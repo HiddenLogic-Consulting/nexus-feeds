@@ -245,13 +245,15 @@ def sigma():
 
 CISA = 'https://www.cisa.gov'
 ADV_RSS = CISA + '/cybersecurity-advisories/cybersecurity-advisories.xml'
-ADV_LIST = CISA + '/news-events/cybersecurity-advisories?page=%d'
+# the listing filtered to Cybersecurity Advisories only; the unfiltered list is mostly ICS advisories (about 10 a page),
+# so it reaches back only a few months. The old US-CERT address redirects to the filtered view; the second is the filter itself.
+ADV_LISTS = (CISA + '/uscert/ncas/alerts?page=%d', CISA + '/news-events/cybersecurity-advisories?f%%5B0%%5D=advisory_type%%3A94&page=%d')
 ADV_SEED = re.compile(r'cisa\.gov/\S*?\b(aa\d{2}-\d{3}[a-z])\b', re.I)
 ADV_RE = re.compile(r'/news-events/cybersecurity-advisories/(aa\d{2}-\d{3}[a-z])\b', re.I)
 TECH_RE = re.compile(r'(?<![\w.])T(1\d{3})(?:\.(\d{3}))?(?!\w|\.\d)')
 CVE_ANY = re.compile(r'\bCVE-(\d{4})-(\d{4,7})\b')
 MONTHS = {m: i + 1 for i, m in enumerate(('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'))}
-ADV_PAGES, ADV_NEW, ADV_RECHECK = 25, 60, 120
+ADV_PAGES, ADV_DAILY, ADV_NEW, ADV_RECHECK = 60, 3, 150, 120
 
 def page_text(html):
     """the advisory's main content as plain text: scripts, styles, menus and footers dropped"""
@@ -276,11 +278,23 @@ def named_date(text, label):
 
 def actor_matcher():
     names = json.load(open(os.path.join(os.path.dirname(__file__), 'actor-names.json')))['g']
-    pats = [(gid, n, re.compile(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])')) for gid, v in names.items() for n in v['n']]
+    owners = {}
+    for gid, v in names.items():
+        for n in v['n']: owners.setdefault(n, set()).add(gid)
+    # a name more than one group claims (APT41 is also listed against Winnti Group) counts only for the group whose ATT&CK name it is
+    keep = lambda gid, n: len(owners[n]) == 1 or names[gid]['n'][0] == n
+    pats = [(gid, n, re.compile(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])')) for gid, v in names.items() for n in v['n'] if keep(gid, n)]
     def match(text):
-        found = {}
+        hits = []
         for gid, n, rx in pats:
-            if n in text and gid not in found and rx.search(text): found[gid] = n
+            if n in text: hits += [(m.start(), m.end(), gid, n) for m in rx.finditer(text)]
+        # a name inside a longer name found at the same place doesn't count: "Pioneer" in "Pioneer Kitten"
+        hits.sort(key=lambda h: (h[0], -(h[1] - h[0])))
+        found, end = {}, -1
+        for a, b, gid, n in hits:
+            if b <= end: continue
+            if a >= end or b > end: end = max(end, b)
+            found.setdefault(gid, n)
         return found
     return match
 
@@ -309,11 +323,21 @@ def advisories():
     try: seen |= {m.lower() for m in ADV_RE.findall(get(ADV_RSS).decode('utf-8', 'replace'))}
     except Exception as e: print('advisories: RSS not read:', e, file=sys.stderr)
     seen |= set(ids.get('adv', []))   # advisories ATT&CK itself cites, a seed for the history
-    pages = ADV_PAGES if len(prev) < 40 else 6   # a deep crawl until the history is built, then the newest pages only
-    for k in range(pages):
-        try: seen |= {m.lower() for m in ADV_RE.findall(get(ADV_LIST % k, tries=2).decode('utf-8', 'replace'))}
-        except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); break
-        time.sleep(1)
+    old = json.load(open(p)) if os.path.exists(p) else {}
+    full = bool(old.get('history'))   # set once a crawl has reached the end of the list
+    seen |= {i.lower() for i in old.get('queue', []) if re.fullmatch(r'aa\d{2}-\d{3}[a-z]', i, re.I)}   # found before, not yet read
+    for lst in ADV_LISTS:
+        got = worked = 0
+        for k in range(ADV_DAILY if full else ADV_PAGES):
+            try: page = get(lst % k, tries=2).decode('utf-8', 'replace')
+            except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); break
+            found = {m.lower() for m in ADV_RE.findall(page)}
+            if not found:
+                if k and 'ICSA-' not in page: full = True   # past the last page (an unfiltered page has ICS advisories instead)
+                break
+            worked = 1; got += len(found - seen); seen |= found; time.sleep(1)
+        print('advisories: %d new IDs from %s' % (got, lst.split('?')[0]), file=sys.stderr)
+        if worked: break   # this address lists advisories; the other is a fallback
     today = datetime.now(timezone.utc).date().isoformat()
     from datetime import date
     recent = lambda a: a.get('date') and (date.fromisoformat(today) - date.fromisoformat(a['date'])).days <= ADV_RECHECK
@@ -323,10 +347,11 @@ def advisories():
         try: prev[aid.upper()] = advisory(aid, fix, match); time.sleep(1.5)
         except Exception as e: fails += 1; print('advisories: %s not read: %s' % (aid, e), file=sys.stderr)
     items = sorted(prev.values(), key=lambda a: (a.get('date', ''), a['id']), reverse=True)
+    queue = sorted((i.upper() for i in seen if i.upper() not in prev), reverse=True)[:2000]; left = len(queue)
     if len(items) < 10: raise ValueError('only %d advisories found' % len(items))
     if sum(1 for a in items if a['tech']) < 5: raise ValueError('too few advisories with ATT&CK technique IDs')
-    m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'count': len(items), 'items': items})
-    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
+    m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'history': full, 'queue': queue, 'count': len(items), 'items': items})
+    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'queued': left, 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
 
 def main():
     os.makedirs(OUT, exist_ok=True)

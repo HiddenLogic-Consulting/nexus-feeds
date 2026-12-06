@@ -25,7 +25,7 @@ You need: your GitHub account (HiddenLogic-Consulting) with two-factor sign-in t
 ## 4. Run it for the first time
 1. Click **Actions** (top menu). If GitHub asks, click **I understand my workflows, go ahead and enable them**.
 2. Click **Update feeds** on the left, then **Run workflow** > **Run workflow**.
-3. After about a minute it should show a green tick. Open the `feeds` folder in the repository: you should see `kev.json`, `epss.json` and `manifest.json`.
+3. After a few minutes it should show a green tick. Open the `feeds` folder in the repository: you should see `kev.json`, `epss.json`, `exploits.json`, `kmap.json`, `sigma.json`, `advisories.json`, `attack-ids.json` and `manifest.json`. The advisories history builds up over the first few runs (up to 60 new advisories are read each run).
 4. From now on it runs by itself every 6 hours.
 
 ## 5. Turn on Live data in the tool

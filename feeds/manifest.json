@@ -8,7 +8,7 @@
    "date": "2026-12-04",
    "n": 1814,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:26Z"
   },
   "epss": {
    "file": "epss.json",
@@ -18,7 +18,7 @@
    "n": 151104,
    "total": 419565,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:26Z"
   },
   "exploits": {
    "file": "exploits.json",
@@ -27,7 +27,7 @@
    "date": "2026-12-06",
    "n": 7531,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:26Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,30 +39,35 @@
    "remappedTo": "20.1",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:26Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 456874,
-   "sha256": "5e07285222dfe32119d89d64778fc667dcaf5b2aa308b0be5939146ec692c4fa",
+   "sha256": "94633a0f50f0b754e31072db33b1e6bf830efa6cb4dc77126eb1c8d9740ba7eb",
    "date": "2026-12-06",
    "n": 3312,
    "attack": "20.1",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:26Z"
   },
   "advisories": {
    "file": "advisories.json",
-   "bytes": 23715,
-   "sha256": "5b08a00cbbdaba80328908295b9298f38fa5ed60ec4e5d651c1299ed38967e78",
+   "bytes": 83747,
+   "sha256": "e165af06c1b17577552508f2a2588234a4c25427cf00726f7cce6c73c574eba2",
    "date": "2026-12-06",
-   "n": 41,
-   "withTech": 37,
+   "n": 177,
+   "withTech": 119,
    "unread": 0,
    "queued": 0,
+   "sources": [
+    "uscert: no advisory links on page 0 (165138 bytes)",
+    "news-events: no advisory links on page 0 (165149 bytes)",
+    "sitemap: 137 new IDs from 2 parts"
+   ],
    "source": "CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
-   "checked": "2026-12-06T09:20Z"
+   "checked": "2026-12-06T09:30Z"
   }
  },
- "built": "2026-12-06T09:20Z"
+ "built": "2026-12-06T09:30Z"
 }

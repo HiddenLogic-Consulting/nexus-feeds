@@ -12,6 +12,8 @@ for the tool's Live switch. Standard library only. A feed that fails its checks 
   feeds/advisories.json  CISA joint cybersecurity advisories (AA-numbers): ID, title, dates, link, and the facts named in each:
                        ATT&CK technique IDs, ATT&CK groups and campaigns (matched by name against scripts/actor-names.json) and CVEs.
                        No advisory text is copied. Built up over runs: earlier entries are kept, recent ones re-checked for revisions
+  feeds/ransomvulns.json  CVEs exploited by ransomware gangs, affiliates and initial access brokers, with the gangs and the public
+                       sources for each, from BushidoUK's Ransomware Vulnerability Matrix (CC BY 4.0, attribution required)
   feeds/attack-ids.json  the current ATT&CK technique IDs and revoked-to-replacement map, cached so it is rebuilt only when ATT&CK changes
   feeds/manifest.json  what each feed holds, when it was built, and a SHA-256 of each file
 """
@@ -277,6 +279,50 @@ def named_date(text, label):
     m = re.search(label + r'\W{0,20}(' + '|'.join(MONTHS) + r') (\d{1,2}), (\d{4})', text)
     return '%s-%02d-%02d' % (m.group(3), MONTHS[m.group(1)], int(m.group(2))) if m else ''
 
+RVM = GH + 'BushidoUK/Ransomware-Vulnerability-Matrix/main/'
+RVM_FILES = ('Applications', 'Drivers', 'FileTransferServers', 'Linux', 'Microsoft', 'NetworkEdge', 'RMM_Tools', 'Virtualization')
+def ransomvulns():
+    """Parse the matrix's Markdown tables (Product | CVE(s) | Ransomware Group(s) | Source(s)). Gang marks: trailing * = affiliate,
+    leading * = initial access broker, trailing + = suspected state-sponsored. Only CVE IDs, product names, gang names and source links are kept."""
+    gangs, cves, files, alias = {}, {}, 0, {}
+    readme = get(RVM + 'README.md').decode('utf-8', 'replace')
+    names = sorted(set(re.findall(r'Vulnerabilities/([A-Za-z0-9_]+)\.md', readme)) | set(RVM_FILES))
+    for f in names:
+        try: text = get(RVM + 'Vulnerabilities/' + f + '.md').decode('utf-8', 'replace')
+        except Exception: continue
+        files += 1
+        for line in text.splitlines():
+            if not line.startswith('|') or line.startswith('|-') or 'CVE(s)' in line: continue
+            c = [x.strip() for x in line.strip().strip('|').split('|')]
+            if len(c) < 4: continue
+            ids = sorted(set(re.findall(r'CVE-\d{4}-\d{4,7}', c[1].replace('\u2013', '-').replace('\u2014', '-'))))
+            if not ids: continue
+            gl = []
+            for g in re.split(r',|;', c[2]):
+                g = re.sub(r'\s+', ' ', g).strip()
+                if not g or len(g) > 60: continue
+                t = 'i' if g.startswith('*') else 'a' if g.endswith('*') else 'g'; st = 1 if g.rstrip('*').endswith('+') else 0
+                n = g.strip('*+ ').strip()
+                if not n: continue
+                key = re.sub(r'[^a-z0-9]', '', n.lower())  # BlackBasta and Black Basta are one gang: the first spelling seen is kept
+                n = alias.setdefault(key, n)
+                if n not in gangs: gangs[n] = {'t': t, 's': st}
+                if n not in gl: gl.append(n)
+            src = re.findall(r'\((https://[^)\s]+)\)', c[3])[:4]
+            prod = re.sub(r'[`*\[\]]', '', c[0])[:100]
+            for cid in ids:
+                x = cves.setdefault(cid, {'p': prod, 'g': [], 'u': []})
+                for n in gl:
+                    if n not in x['g']: x['g'].append(n)
+                for u in src:
+                    if u not in x['u'] and len(x['u']) < 4: x['u'].append(u[:300])
+    if files < 5 or len(cves) < 80: raise ValueError('ransomware matrix looks too small: %d files, %d CVEs' % (files, len(cves)))
+    G = sorted(gangs); gi = {n: k for k, n in enumerate(G)}
+    out = {'format': 'hiddenlogic-ransomvulns', 'date': datetime.now(timezone.utc).strftime('%Y-%m-%d'), 'source': 'https://github.com/BushidoUK/Ransomware-Vulnerability-Matrix', 'licence': 'CC BY 4.0',
+           'credit': 'Ransomware Vulnerability Matrix by BushidoUK (CC BY 4.0), reduced to CVE, product, group and source links',
+           'g': [[n, gangs[n]['t'], gangs[n]['s']] for n in G], 'c': {cid: [x['p'], [gi[n] for n in x['g']], x['u']] for cid, x in sorted(cves.items())}, 'n': len(cves)}
+    m = write('ransomvulns.json', out); m.update({'date': out['date'], 'n': len(cves), 'source': out['source']}); return m
+
 def actor_matcher():
     names = json.load(open(os.path.join(os.path.dirname(__file__), 'actor-names.json')))['g']
     owners = {}
@@ -376,7 +422,7 @@ def main():
     mpath = os.path.join(OUT, 'manifest.json')
     man = json.load(open(mpath)) if os.path.exists(mpath) else {'format': 'hiddenlogic-nexus-feeds', 'feeds': {}}
     errors = []
-    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))), ('sigma', sigma), ('advisories', advisories))
+    jobs = (('kev', kev), ('epss', epss), ('exploits', exploits), ('kmap', lambda: kmap(man['feeds'].get('kmap'))), ('sigma', sigma), ('advisories', advisories), ('ransomvulns', ransomvulns))
     for name, fn in jobs:
         try:
             r = fn(); now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%MZ')

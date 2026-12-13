@@ -247,15 +247,20 @@ def sigma():
 
 CISA = 'https://www.cisa.gov'
 ADV_RSS = CISA + '/cybersecurity-advisories/cybersecurity-advisories.xml'
-# the listing filtered to Cybersecurity Advisories only; the unfiltered list is mostly ICS advisories (about 10 a page),
-# so it reaches back only a few months. The old US-CERT address redirects to the filtered view; the second is the filter itself.
-ADV_LISTS = (CISA + '/uscert/ncas/alerts?page=%d', CISA + '/news-events/cybersecurity-advisories?f%%5B0%%5D=advisory_type%%3A94&page=%d')
+# Where advisory IDs come from: the RSS feed (new ones, every run) and the site map (every page on cisa.gov, so the whole
+# history, also every run: it is a handful of files). The listing pages were dropped in December 2026: they never contained
+# advisory links when fetched (the list is drawn by the page's script).
 ADV_SEED = re.compile(r'cisa\.gov/\S*?\b(aa\d{2}-\d{3}[a-z])\b', re.I)
 ADV_RE = re.compile(r'/news-events/cybersecurity-advisories/(aa\d{2}-\d{3}[a-z])\b', re.I)
+# Joint products without an AA number (fact sheets such as "US Government Partners Urge Hardening Industrial Refrigeration
+# and Cold Chain Monitoring Systems", 5 Nov 2026) live under the same path with a readable slug. Kept by slug, lower case.
+ADV_ANY = re.compile(r'/news-events/cybersecurity-advisories/([a-z0-9][a-z0-9-]{5,118}[a-z0-9])(?=["\'<\s?#/]|$)', re.I)
+ADV_ID = re.compile(r'aa\d{2}-\d{3}[a-z]', re.I)
+ADV_SLUG = re.compile(r'[a-z0-9][a-z0-9-]{5,118}[a-z0-9]')
 TECH_RE = re.compile(r'(?<![\w.])T(1\d{3})(?:\.(\d{3}))?(?!\w|\.\d)')
 CVE_ANY = re.compile(r'\bCVE-(\d{4})-(\d{4,7})\b')
 MONTHS = {m: i + 1 for i, m in enumerate(('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'))}
-ADV_PAGES, ADV_DAILY, ADV_NEW, ADV_RECHECK = 60, 3, 150, 120
+ADV_NEW, ADV_RECHECK = 150, 120
 ADV_MV = 2   # matcher version: an advisory read with an older matcher is read again
 
 def page_text(html):
@@ -345,7 +350,7 @@ def actor_matcher():
         return found
     return match
 
-def advisory(aid, fix, match):
+def advisory(aid, fix, match, first=''):
     url = CISA + '/news-events/cybersecurity-advisories/' + aid.lower()
     html = get(url).decode('utf-8', 'replace')
     t = re.search(r'<h1\b[^>]*>(.*?)</h1>', html, re.S | re.I) or re.search(r'<title>(.*?)</title>', html, re.S | re.I)
@@ -359,63 +364,63 @@ def advisory(aid, fix, match):
         if f: tech.add(f)
     cves = sorted({'CVE-%s-%s' % m for m in CVE_ANY.findall(text)})
     grp = match(text)
-    return {'id': aid.upper(), 'title': title, 'date': named_date(text, 'Release Date') or adv_date(aid), 'revised': named_date(text, 'Last Revised'),
+    aa = bool(ADV_ID.fullmatch(aid))
+    date = named_date(text, 'Release Date') or (adv_date(aid) if aa else '') or named_date(text, 'Publication') or first
+    return {'id': aid.upper() if aa else aid.lower(), 'kind': 'aa' if aa else 'joint', 'title': title, 'date': date, 'revised': named_date(text, 'Last Revised'),
             'url': url, 'tech': sorted(tech), 'groups': sorted(grp), 'named': [grp[g] for g in sorted(grp)], 'cves': cves[:200], 'mv': ADV_MV}
+
+def adv_ids(text):
+    """advisory IDs and joint-product slugs linked in a page, RSS feed or site map"""
+    out = {m.lower() for m in ADV_RE.findall(text)}
+    for m in ADV_ANY.findall(text):
+        m = m.lower()
+        if ADV_ID.match(m): m = ADV_ID.match(m).group(0)
+        if ADV_ID.fullmatch(m) or (ADV_SLUG.fullmatch(m) and '--' not in m and not m.startswith(('page', 'feed'))): out.add(m)
+    return out
 
 def advisories():
     ids = attack_ids(); fix = fixer(ids); match = actor_matcher()
     p = os.path.join(OUT, 'advisories.json')
-    prev = {a['id']: a for a in (json.load(open(p)).get('items', []) if os.path.exists(p) else [])}
-    seen = set()
-    try: seen |= {m.lower() for m in ADV_RE.findall(get(ADV_RSS).decode('utf-8', 'replace'))}
-    except Exception as e: print('advisories: RSS not read:', e, file=sys.stderr)
-    seen |= set(ids.get('adv', []))   # advisories ATT&CK itself cites, a seed for the history
     old = json.load(open(p)) if os.path.exists(p) else {}
-    full = bool(old.get('history'))   # set once a crawl has reached the end of the list
-    seen |= {i.lower() for i in old.get('queue', []) if re.fullmatch(r'aa\d{2}-\d{3}[a-z]', i, re.I)}   # found before, not yet read
-    notes = []   # what each source gave, kept in the manifest so a failed listing can be seen without the run log
-    for lst in ADV_LISTS:
-        got = worked = 0
-        for k in range(ADV_DAILY if full else ADV_PAGES):
-            try: page = get(lst % k, tries=2).decode('utf-8', 'replace')
-            except Exception as e: print('advisories: listing page %d not read: %s' % (k, e), file=sys.stderr); notes.append('%s page %d: %s' % (lst.split('/')[3], k, str(e)[:80])); break
-            found = {m.lower() for m in ADV_RE.findall(page)}
-            if not found and not k: notes.append('%s: no advisory links on page 0 (%d bytes%s)' % (lst.split('/')[3], len(page), ', ICS items' if 'ICSA-' in page else ''))
-            if not found:
-                if k and 'ICSA-' not in page: full = True   # past the last page (an unfiltered page has ICS advisories instead)
-                break
-            worked = 1; got += len(found - seen); seen |= found; time.sleep(1)
-        print('advisories: %d new IDs from %s' % (got, lst.split('?')[0]), file=sys.stderr)
-        if worked: notes.append('%s: %d new IDs' % (lst.split('/')[3], got)); break   # this address lists advisories; the other is a fallback
-    listed = any(n.endswith('new IDs') and not n.startswith('sitemap') for n in notes)
-    if not full or (not listed and datetime.now(timezone.utc).weekday() == 0):   # the site map lists every page on cisa.gov, advisories included: the history without the listing pages
-        try:
-            idx = get(CISA + '/sitemap.xml', tries=2).decode('utf-8', 'replace')
-            subs = re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', idx) if '<sitemapindex' in idx else []
-            n0 = len(seen); seen |= {m.lower() for m in ADV_RE.findall(idx)}
-            for u in subs[:40]:
-                if not u.startswith(CISA): continue
-                try: seen |= {m.lower() for m in ADV_RE.findall(get(u, tries=2).decode('utf-8', 'replace'))}
-                except Exception as e: notes.append('sitemap part: %s' % str(e)[:60])
-                time.sleep(1)
-            notes.append('sitemap: %d new IDs from %d parts' % (len(seen) - n0, len(subs)))
-            if len(seen) - n0 >= 50: full = True
-        except Exception as e: notes.append('sitemap: %s' % str(e)[:80])
+    prev = {(a['id'].upper() if ADV_ID.fullmatch(a['id']) else a['id'].lower()): a for a in old.get('items', [])}
+    for a in prev.values(): a.setdefault('kind', 'aa' if ADV_ID.fullmatch(a['id']) else 'joint')   # items read before kinds existed
+    seen, notes = set(), []   # notes: what each source gave, kept in the manifest so a failed source shows without the run log
+    try:
+        rss = get(ADV_RSS, tries=2).decode('utf-8', 'replace'); got = adv_ids(rss)
+        notes.append('rss: %d linked, %d new (%d bytes)' % (len(got), len(got - {k.lower() for k in prev}), len(rss))); seen |= got
+    except Exception as e: notes.append('rss: not read: %s' % str(e)[:80]); print('advisories: RSS not read:', e, file=sys.stderr)
+    seen |= set(ids.get('adv', []))   # advisories ATT&CK itself cites, a seed for the history
+    seen |= {i.lower() for i in old.get('queue', []) if ADV_ID.fullmatch(i) or ADV_SLUG.fullmatch(i.lower())}   # found before, not yet read
+    full = bool(old.get('history'))
+    try:   # the site map lists every page on cisa.gov, advisories included
+        idx = get(CISA + '/sitemap.xml', tries=2).decode('utf-8', 'replace')
+        subs = re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', idx) if '<sitemapindex' in idx else []
+        found = adv_ids(idx); bad = 0
+        for u in subs[:40]:
+            if not u.startswith(CISA): continue
+            try: found |= adv_ids(get(u, tries=2).decode('utf-8', 'replace'))
+            except Exception as e: bad += 1; print('advisories: site map part not read: %s' % e, file=sys.stderr)
+            time.sleep(1)
+        notes.append('sitemap: %d linked (%d AA, %d joint), %d new, %d of %d parts unread' % (len(found), sum(1 for x in found if ADV_ID.fullmatch(x)), sum(1 for x in found if not ADV_ID.fullmatch(x)), len(found - {k.lower() for k in prev} - seen), bad, len(subs)))
+        seen |= found
+        if sum(1 for x in found if ADV_ID.fullmatch(x)) >= 50: full = True
+    except Exception as e: notes.append('sitemap: not read: %s' % str(e)[:80])
     today = datetime.now(timezone.utc).date().isoformat()
     from datetime import date
     recent = lambda a: a.get('date') and (date.fromisoformat(today) - date.fromisoformat(a['date'])).days <= ADV_RECHECK
-    todo = [i for i in sorted(seen, reverse=True) if i.upper() not in prev][:ADV_NEW] + [a['id'].lower() for a in prev.values() if recent(a)]
+    K = (lambda i: i.upper() if ADV_ID.fullmatch(i) else i.lower())
+    todo = [i for i in sorted(seen, key=lambda i: (bool(ADV_ID.fullmatch(i)), i), reverse=True) if K(i) not in prev][:ADV_NEW] + [a['id'].lower() for a in prev.values() if recent(a)]
     todo += [a['id'].lower() for a in prev.values() if a.get('mv') != ADV_MV and a['id'].lower() not in todo][:ADV_NEW]
     fails = 0
     for aid in todo:
-        try: prev[aid.upper()] = advisory(aid, fix, match); time.sleep(1.5)
+        try: prev[K(aid)] = advisory(aid, fix, match, (prev.get(K(aid)) or {}).get('date') or today); time.sleep(1.5)
         except Exception as e: fails += 1; print('advisories: %s not read: %s' % (aid, e), file=sys.stderr)
     items = sorted(prev.values(), key=lambda a: (a.get('date', ''), a['id']), reverse=True)
-    queue = sorted((i.upper() for i in seen if i.upper() not in prev), reverse=True)[:2000]; left = len(queue)
+    queue = sorted((K(i) for i in seen if K(i) not in prev), reverse=True)[:2000]; left = len(queue)
     if len(items) < 10: raise ValueError('only %d advisories found' % len(items))
     if sum(1 for a in items if a['tech']) < 5: raise ValueError('too few advisories with ATT&CK technique IDs')
     m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'history': full, 'queue': queue, 'count': len(items), 'items': items})
-    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'unread': fails, 'queued': left, 'sources': notes[:8], 'source': 'CISA cybersecurity advisories (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
+    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'joint': sum(1 for a in items if a.get('kind') == 'joint'), 'unread': fails, 'queued': left, 'sources': notes[:8], 'source': 'CISA cybersecurity advisories and joint fact sheets (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
 
 def main():
     os.makedirs(OUT, exist_ok=True)

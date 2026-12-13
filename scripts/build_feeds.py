@@ -255,7 +255,7 @@ ADV_RE = re.compile(r'/news-events/cybersecurity-advisories/(aa\d{2}-\d{3}[a-z])
 # Joint products without an AA number (fact sheets such as "US Government Partners Urge Hardening Industrial Refrigeration
 # and Cold Chain Monitoring Systems", 5 Nov 2026) live under the same path with a readable slug. Kept by slug, lower case.
 ADV_ANY = re.compile(r'/news-events/cybersecurity-advisories/([a-z0-9][a-z0-9-]{5,118}[a-z0-9])(?=["\'<\s?#/]|$)', re.I)
-ADV_ID = re.compile(r'aa\d{2}-\d{3}[a-z]', re.I)
+ADV_ID = re.compile(r'aa\d{2}-(?!000)\d{3}[a-z]?', re.I)   # a few real advisories have no letter (AA23-108)
 ADV_SLUG = re.compile(r'[a-z0-9][a-z0-9-]{5,118}[a-z0-9]')
 TECH_RE = re.compile(r'(?<![\w.])T(1\d{3})(?:\.(\d{3}))?(?!\w|\.\d)')
 CVE_ANY = re.compile(r'\bCVE-(\d{4})-(\d{4,7})\b')
@@ -375,6 +375,7 @@ def adv_ids(text):
     for m in ADV_ANY.findall(text):
         m = m.lower()
         if ADV_ID.match(m): m = ADV_ID.match(m).group(0)
+        if re.match(r'aa\d{2}-\d', m) and not ADV_ID.fullmatch(m): continue   # AA-like but not an advisory (aa21-0000a is an ATT&CK table page)
         if ADV_ID.fullmatch(m) or (ADV_SLUG.fullmatch(m) and '--' not in m and not m.startswith(('page', 'feed'))): out.add(m)
     return out
 
@@ -383,11 +384,22 @@ def advisories():
     p = os.path.join(OUT, 'advisories.json')
     old = json.load(open(p)) if os.path.exists(p) else {}
     prev = {(a['id'].upper() if ADV_ID.fullmatch(a['id']) else a['id'].lower()): a for a in old.get('items', [])}
-    for a in prev.values(): a.setdefault('kind', 'aa' if ADV_ID.fullmatch(a['id']) else 'joint')   # items read before kinds existed
+    for k in [k for k in prev if re.match(r'aa\d{2}-\d', k, re.I) and not ADV_ID.fullmatch(k)]: del prev[k]   # AA-like pages that aren't advisories
+    for a in prev.values():   # items read before kinds existed, or before AA IDs without a letter were recognised
+        if ADV_ID.fullmatch(a['id']): a['id'], a['kind'] = a['id'].upper(), 'aa'
+        else: a.setdefault('kind', 'joint')
     seen, notes = set(), []   # notes: what each source gave, kept in the manifest so a failed source shows without the run log
     try:
         rss = get(ADV_RSS, tries=2).decode('utf-8', 'replace'); got = adv_ids(rss)
         notes.append('rss: %d linked, %d new (%d bytes)' % (len(got), len(got - {k.lower() for k in prev}), len(rss))); seen |= got
+        from collections import Counter   # where the feed's items point, so joint products published elsewhere on cisa.gov can be found
+        where = Counter('/'.join(u.split('/')[3:5]) for u in re.findall(r'<link>\s*(https://www\.cisa\.gov/[^<\s]+)\s*</link>', rss))
+        notes.append('rss links: ' + ', '.join('%s %d' % kv for kv in where.most_common(6)))
+        titles = []
+        for it in re.findall(r'<item\b.*?</item>', rss, re.S):
+            t = re.search(r'<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>', it, re.S); u = re.search(r'<link>\s*https://www\.cisa\.gov/([^<\s]+)', it)
+            if t and u and not re.match(r'news-events/(?:cybersecurity-advisories|ics-advisories|ics-medical-advisories|alerts)/', u.group(1)): titles.append(re.sub(r'\s+', ' ', t.group(1)).strip()[:70])
+        if titles: notes.append('rss elsewhere: ' + ' | '.join(titles[:4]))
     except Exception as e: notes.append('rss: not read: %s' % str(e)[:80]); print('advisories: RSS not read:', e, file=sys.stderr)
     seen |= set(ids.get('adv', []))   # advisories ATT&CK itself cites, a seed for the history
     seen |= {i.lower() for i in old.get('queue', []) if ADV_ID.fullmatch(i) or ADV_SLUG.fullmatch(i.lower())}   # found before, not yet read
@@ -420,7 +432,7 @@ def advisories():
     if len(items) < 10: raise ValueError('only %d advisories found' % len(items))
     if sum(1 for a in items if a['tech']) < 5: raise ValueError('too few advisories with ATT&CK technique IDs')
     m = write('advisories.json', {'format': 'hiddenlogic-advisories', 'date': today, 'attack': ids['ver'], 'source': 'CISA cybersecurity advisories', 'history': full, 'queue': queue, 'count': len(items), 'items': items})
-    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'joint': sum(1 for a in items if a.get('kind') == 'joint'), 'unread': fails, 'queued': left, 'sources': notes[:8], 'source': 'CISA cybersecurity advisories and joint fact sheets (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
+    m.update({'date': today, 'n': len(items), 'withTech': sum(1 for a in items if a['tech']), 'joint': sum(1 for a in items if a.get('kind') == 'joint'), 'unread': fails, 'queued': left, 'sources': notes[:10], 'source': 'CISA cybersecurity advisories and joint fact sheets (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)'}); return m
 
 def main():
     os.makedirs(OUT, exist_ok=True)

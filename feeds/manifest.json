@@ -8,26 +8,26 @@
    "date": "2026-12-23",
    "n": 1867,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "epss": {
    "file": "epss.json",
-   "bytes": 1916423,
-   "sha256": "d9e42d002287b1e7431ae52d5ae279457832da7d5ef694eef5144c378ca40871",
-   "date": "2026-12-23",
-   "n": 152988,
-   "total": 433425,
+   "bytes": 1917270,
+   "sha256": "82a97ad7ecb25001b93dddf9fcb86c638a9fa4574d7d599cd5f31761453362f4",
+   "date": "2026-12-24",
+   "n": 153051,
+   "total": 434025,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "exploits": {
    "file": "exploits.json",
-   "bytes": 58500,
-   "sha256": "46a6404a3a18dd6416fb22549b240c20523f0a4491b25c576a39a6465647b3b5",
+   "bytes": 58509,
+   "sha256": "e498788d2021bec373192006935b85ed620dafb8418da3df8b24e773eddc8efe",
    "date": "2026-12-24",
-   "n": 7658,
+   "n": 7659,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,17 +39,17 @@
    "remappedTo": "20.2",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 457296,
-   "sha256": "6ecfff05f60d2d2809fb3708857468bf34addc46078390e49929e738a0647aa5",
+   "sha256": "4a1283733ceb0817587e84a77b4da5a39282af8fb9fb65517db285a97c733a37",
    "date": "2026-12-24",
    "n": 3312,
    "attack": "20.2",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "advisories": {
    "file": "advisories.json",
@@ -67,7 +67,7 @@
     "sitemap: 178 linked (178 AA, 0 joint), 0 new, 0 of 2 parts unread"
    ],
    "source": "CISA cybersecurity advisories and joint fact sheets (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   },
   "ransomvulns": {
    "file": "ransomvulns.json",
@@ -76,8 +76,8 @@
    "date": "2026-12-24",
    "n": 165,
    "source": "https://github.com/BushidoUK/Ransomware-Vulnerability-Matrix",
-   "checked": "2026-12-24T06:18Z"
+   "checked": "2026-12-24T18:53Z"
   }
  },
- "built": "2026-12-24T06:18Z"
+ "built": "2026-12-24T18:53Z"
 }

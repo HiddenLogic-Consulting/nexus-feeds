@@ -8,7 +8,7 @@
    "date": "2026-12-23",
    "n": 1867,
    "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "epss": {
    "file": "epss.json",
@@ -18,7 +18,7 @@
    "n": 153727,
    "total": 434798,
    "source": "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "exploits": {
    "file": "exploits.json",
@@ -27,7 +27,7 @@
    "date": "2026-12-27",
    "n": 7664,
    "source": "Metasploit Framework (BSD-3-Clause), Nuclei templates (MIT)",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "kmap": {
    "file": "kmap.json",
@@ -39,17 +39,17 @@
    "remappedTo": "20.2",
    "n": 419,
    "source": "MITRE CTID Mappings Explorer (Apache-2.0)",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "sigma": {
    "file": "sigma.json",
    "bytes": 457296,
-   "sha256": "fffadfad5813429a6664eba997ed12fd3600ef0ba0bf0d60b0ad2966d5f026c1",
+   "sha256": "20d2e736d08515d9f4d152a6ae38e6428f189e820706f27613b488cbdf265f5b",
    "date": "2026-12-27",
    "n": 3312,
    "attack": "20.2",
    "source": "SigmaHQ (Detection Rule License 1.1): titles and paths only",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "advisories": {
    "file": "advisories.json",
@@ -67,7 +67,7 @@
     "sitemap: 178 linked (178 AA, 0 joint), 0 new, 0 of 2 parts unread"
    ],
    "source": "CISA cybersecurity advisories and joint fact sheets (facts only: IDs, titles, dates, links, techniques, groups named, CVEs)",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   },
   "ransomvulns": {
    "file": "ransomvulns.json",
@@ -76,8 +76,8 @@
    "date": "2026-12-27",
    "n": 165,
    "source": "https://github.com/BushidoUK/Ransomware-Vulnerability-Matrix",
-   "checked": "2026-12-27T13:32Z"
+   "checked": "2026-12-27T22:25Z"
   }
  },
- "built": "2026-12-27T13:32Z"
+ "built": "2026-12-27T22:25Z"
 }
